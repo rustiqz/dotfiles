@@ -189,12 +189,16 @@ exec(mod .. " + R", "uwsm app -- rofi -show window", "Search open windows")
 
 -- Dropdown terminal on a special workspace: $mod+Z toggles it over
 -- whatever you're doing without disturbing the tiled layout. The
--- on_created_empty rule spawns it the first time, so it needs no
--- autostart entry; windowrules.lua floats/centres it by its title.
-hl.workspace_rule({
-  workspace        = "special:scratch",
-  on_created_empty = "uwsm app -- kitty --title scratchpad",
-})
+-- "workspace.created" handler spawns it whenever the workspace comes into
+-- being empty, so it needs no autostart entry. $mod+SHIFT+Z also creates
+-- the workspace, but with the moved window already in it (.is_empty false),
+-- so no extra terminal appears. windowrules.lua floats/centres it by title.
+-- (Replaces the on_created_empty workspace rule, deprecated in 0.57.)
+hl.on("workspace.created", function(ws)
+  if ws.name == "special:scratch" and ws.is_empty then
+    hl.exec_cmd("uwsm app -- kitty --title scratchpad")
+  end
+end)
 bind(mod .. " + Z",         hl.dsp.workspace.toggle_special("scratch"),          "Dropdown terminal")
 bind(mod .. " + SHIFT + Z", hl.dsp.window.move({ workspace = "special:scratch" }), "Send window to scratchpad")
 

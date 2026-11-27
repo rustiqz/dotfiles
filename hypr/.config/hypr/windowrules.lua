@@ -7,6 +7,9 @@
 --
 -- Reference: https://wiki.hypr.land/Configuring/Basics/Window-Rules/
 
+-- size/move take a { x, y } pair of expressions (monitor_w, monitor_h, ...).
+-- The hyprlang-style "70% 60%" string passes --verify-config but does nothing.
+
 -- --- Small utility windows float, centred, at a sane size ---------------
 -- "Settings dialogs", not workspaces-worth of app: tiling them just shoves
 -- whatever you were working on aside for a 10-second tweak.
@@ -14,7 +17,7 @@ hl.window_rule({
   name  = "utility-windows",
   match = { class = "^(org\\.pulseaudio\\.pavucontrol|pavucontrol|blueman-manager|\\.blueman-manager-wrapped|nm-connection-editor|qt5ct|qt6ct|nwg-look|xdg-desktop-portal-gtk|org\\.gnome\\.Calculator)$" },
   float  = true,
-  size   = "60% 60%",
+  size   = { "monitor_w*0.6", "monitor_h*0.6" },
   center = true,
 })
 
@@ -35,18 +38,18 @@ hl.window_rule({
   float             = true,
   pin               = true,
   keep_aspect_ratio = true,
-  size              = "25% 25%",
-  move              = "74% 72%",
+  size              = { "monitor_w*0.25", "monitor_h*0.25" },
+  move              = { "monitor_w*0.74", "monitor_h*0.72" },
 })
 
 -- Dropdown terminal (special workspace "scratch", $mod+Z in keybinds.lua).
--- The title is set by that workspace's on_created_empty command, which is
+-- The title is set by the command keybinds.lua spawns into it, which is
 -- how it's told apart from every other kitty window.
 hl.window_rule({
   name  = "scratchpad",
   match = { title = "^(scratchpad)$" },
   float  = true,
-  size   = "70% 60%",
+  size   = { "monitor_w*0.7", "monitor_h*0.6" },
   center = true,
 })
 
