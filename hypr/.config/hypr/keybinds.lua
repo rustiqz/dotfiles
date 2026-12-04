@@ -162,6 +162,22 @@ exec(mod .. " + SHIFT + CTRL + Print","uwsm app -- screenshot screen --edit",   
 exec(mod .. " + Print",               "uwsm app -- screenshot window",          "Screenshot window")
 exec(mod .. " + ALT + Print",         "uwsm app -- screenshot window --edit",   "Screenshot window + edit")
 
+-- --- Screen recording (bin/bin/screenrec, wf-recorder) ----------------------
+-- ALT+R = "record" ($mod+R alone is the window search). Every one of these
+-- is a toggle: pressing any of them while recording stops it, and so does
+-- clicking the ● REC chip in the dev island. No audio by default.
+-- $mod+SHIFT+R records a region with system sound (what you hear).
+-- M = "mic", same layout as R (ALT region, CTRL+ALT window): records your
+-- voice from the default microphone, for narrating. wf-recorder takes one
+-- audio source, so it's system sound *or* mic, never both.
+-- Saved to ~/Videos/Recordings, copied to the clipboard as a file.
+exec(mod .. " + ALT + R",          "uwsm app -- screenrec region",          "Record region (again: stop)")
+exec(mod .. " + SHIFT + ALT + R",  "uwsm app -- screenrec screen",          "Record screen (again: stop)")
+exec(mod .. " + CTRL + ALT + R",   "uwsm app -- screenrec window",          "Record window (again: stop)")
+exec(mod .. " + SHIFT + R",        "uwsm app -- screenrec region --audio",  "Record region with audio (again: stop)")
+exec(mod .. " + ALT + M",          "uwsm app -- screenrec region --mic",    "Record region with mic (again: stop)")
+exec(mod .. " + CTRL + ALT + M",   "uwsm app -- screenrec window --mic",    "Record window with mic (again: stop)")
+
 -- --- Clipboard history (cliphist; watchers in autostart.lua) ---------------------
 -- $mod+V is toggle-floating, so CTRL is added to keep the "V" mnemonic.
 -- `-display-columns 2` hides cliphist's numeric entry ID from the rofi list

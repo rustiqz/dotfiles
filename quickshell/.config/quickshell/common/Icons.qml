@@ -57,6 +57,8 @@ Singleton {
     readonly property string logs: "\u{f0eaf}"           // md-text_box_search_outline
     readonly property string start: "\u{f040d}"          // md-play_circle_outline
     readonly property string stop: "\u{f0667}"           // md-stop_circle_outline
+    readonly property string rec: "\u{f044a}"            // md-record (screenrec)
+    readonly property string video: "\u{f0567}"          // md-video
     readonly property string watch: "\u{f06d0}"          // md-eye_outline
     readonly property string keys: "\u{f097b}"           // md-keyboard_outline
     readonly property string play: "\u{f040a}"           // md-play

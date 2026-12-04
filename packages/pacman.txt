@@ -272,6 +272,19 @@ grim
 slurp
 swappy
 
+# Screen recording (bin/bin/screenrec, $mod+Alt+R). wf-recorder captures
+# through wlroots' screencopy protocol, which Hyprland implements, and
+# encodes with libav; it was already installed by hand on the first
+# machine. intel-media-driver is the VA-API driver that lets it encode
+# H.264 on Intel iGPUs (Broadwell and newer) instead of the CPU; screenrec
+# falls back to software encoding where it's missing or there's no Intel
+# GPU, so it's harmless elsewhere. libpulse provides `pactl`, used to find
+# the default sink's monitor source for --audio (PipeWire serves the
+# PulseAudio protocol via pipewire-pulse).
+wf-recorder
+intel-media-driver
+libpulse
+
 # Polkit authentication agent — GNOME's own is tied to gnome-shell, so
 # nothing puts a password dialog on screen for privileged D-Bus actions
 # under Hyprland without this running (checked this machine's actual

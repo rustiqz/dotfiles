@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+#
+# screenrec — wf-recorder screen recording, toggled from one key.
+#
+# Usage:
+#   screenrec region [--audio|--mic]   drag-select an area (slurp)
+#   screenrec screen [--audio|--mic]   the focused monitor
+#   screenrec window [--audio|--mic]   the focused window's bounds
+#   screenrec stop                     stop the running recording
+#   screenrec status                   print the state JSON (or nothing)
+#
+# Every start mode is a *toggle*: if a recording is already running, any of
+# them stops it instead of starting a second one. That is what lets each
+# keybind in hypr/keybinds.lua ($mod+Alt+R and friends) double as its own
+# stop key, and the dev island's REC chip runs `screenrec stop`.
+#
+# Audio is off unless asked for:
+#   --audio   system sound: the default sink's PulseAudio *monitor* source,
+#             i.e. what you hear. wf-recorder's bare `-a` would record the
+#             default *source* instead, which is normally the microphone.
+#   --mic     the default microphone.
+# wf-recorder takes a single audio device, so it is one or the other.
+#
+# Files land in ~/Videos/Recordings as <mode>-YYYYmmdd-HHMMSS.mp4.
+#
+# How start/stop works: the starting invocation stays alive, waiting on
+# wf-recorder, and owns everything that happens after it exits — removing
+# the state file, the notification, copying the file to the clipboard,
+# telling the bar. The stopping invocation only sends SIGINT (wf-recorder's
+# clean-shutdown signal; anything harsher leaves an mp4 without its index,
+# i.e. unplayable). So a recording that ends for any other reason (output
+# unplugged, encoder error) is still cleaned up and reported.
+#
+# State lives in $XDG_RUNTIME_DIR/screenrec.json (tmpfs, gone at logout):
+# {"pid":…, "start":<epoch>, "mode":"region", "audio":"none|system|mic",
+#  "file":"…"}. Quickshell's services/Rec.qml reads it; `qs ipc call rec
+# refresh` tells it to re-read after every start/stop.
+#
+# Encoding: H.264 on the GPU through VA-API when it works (Intel iGPUs via
+# intel-media-driver), which keeps the CPU almost idle while recording; if
+# wf-recorder dies straight away with VA-API (no driver, no render node)
+# it is restarted once with the software encoder. SCREENREC_CODEC=software
+# skips the attempt.
+
+set -uo pipefail
+
+STATE="${XDG_RUNTIME_DIR:-/run/user/$UID}/screenrec.json"
+SAVE_DIR="$HOME/Videos/Recordings"
+RENDER_NODE=/dev/dri/renderD128
+LOG="${STATE%.json}.log"   # wf-recorder's stderr, for the failure notification
+
+# Tell Quickshell to re-read the state file. Guarded and time-limited: qs
+# may not be running (a tty, the GNOME fallback), and a script launched
+# from a keybind must never hang on a missing daemon (see swaync-client in
+# CLAUDE.md's clean-machine findings).
+tell_bar() {
+  command -v qs >/dev/null || return 0
+  timeout 2 qs ipc call rec "$@" >/dev/null 2>&1 || true
+}
+
+notify() { command -v notify-send >/dev/null && notify-send -a screenrec "$@"; }
+
+# PID of the running wf-recorder, or nothing. A state file whose pid is
+# dead (the waiting instance was killed hard) is stale: removed here so it
+# can't block the next recording or keep the REC chip on forever.
+running_pid() {
+  [[ -f $STATE ]] || return 1
+  local pid
+  pid=$(jq -r '.pid // empty' "$STATE" 2>/dev/null)
+  if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then
+    echo "$pid"
+  else
+    rm -f "$STATE"
+    return 1
+  fi
+}
+
+stop() {
+  local pid
+  if pid=$(running_pid); then
+    kill -INT "$pid"
+  else
+    # Nothing running; still refresh so a stale chip disappears.
+    tell_bar refresh
+  fi
+}
+
+MODE=${1:?"usage: screenrec {region|screen|window} [--audio|--mic] | stop | status"}
+
+case "$MODE" in
+  stop)   stop; exit 0 ;;
+  status) running_pid >/dev/null && cat "$STATE"; exit 0 ;;
+  region|screen|window) ;;
+  *) echo "unknown mode: $MODE" >&2; exit 1 ;;
+esac
+
+# Toggle: a second press of any record key stops the current recording.
+if running_pid >/dev/null; then
+  stop
+  exit 0
+fi
+
+AUDIO=none
+case "${2:-}" in
+  --audio) AUDIO=system ;;
+  --mic)   AUDIO=mic ;;
+  "")      ;;
+  *) echo "unknown option: $2" >&2; exit 1 ;;
+esac
+
+# --- what to record --------------------------------------------------------
+# wf-recorder needs either -g (a region, in logical coordinates, same
+# format slurp prints) or -o (an output). With neither and more than one
+# monitor it asks on stdin, which from a keybind means hanging forever,
+# so screen mode always names the focused monitor.
+target=()
+case "$MODE" in
+  region)
+    geometry=$(slurp) || exit 0          # Escape cancels: exit quietly
+    target=(-g "$geometry")
+    ;;
+  screen)
+    output=$(hyprctl monitors -j | jq -r '.[] | select(.focused) | .name')
+    target=(-o "$output")
+    ;;
+  window)
+    # hyprctl gives at=[x,y], size=[w,h]; wf-recorder wants "X,Y WxH".
+    geometry=$(hyprctl activewindow -j | jq -r '"\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"')
+    [[ $geometry == *null* ]] && { notify "Screen recording" "No focused window"; exit 1; }
+    target=(-g "$geometry")
+    ;;
+esac
+
+audio_args=()
+case "$AUDIO" in
+  system)
+    sink=$(pactl get-default-sink 2>/dev/null)
+    if [[ -z $sink ]]; then
+      notify "Screen recording" "No audio output found, recording without sound"
+      AUDIO=none
+    else
+      audio_args=("--audio=$sink.monitor")
+    fi
+    ;;
+  mic) audio_args=(--audio) ;;          # default source = the microphone
+esac
+
+mkdir -p "$SAVE_DIR"
+FILE="$SAVE_DIR/${MODE}-$(date +%Y%m%d-%H%M%S).mp4"
+
+# --- start -----------------------------------------------------------------
+# Launch wf-recorder in the background and give it a second: a VA-API
+# failure (no driver, no render node) kills it immediately, and then we
+# retry once with the software encoder. -y overwrites without asking —
+# the filename is timestamped, so this only matters on a same-second retry.
+start() {
+  wf-recorder -y "${target[@]}" "${audio_args[@]}" "$@" -f "$FILE" \
+    >/dev/null 2>"$LOG" &
+  PID=$!
+  sleep 1
+  kill -0 "$PID" 2>/dev/null
+}
+
+if [[ ${SCREENREC_CODEC:-} != software && -e $RENDER_NODE ]] \
+   && start -c h264_vaapi -d "$RENDER_NODE"; then
+  :
+elif start; then
+  :
+else
+  notify -u critical "Screen recording failed" "$(tail -n 3 "$LOG")"
+  rm -f "$FILE"
+  exit 1
+fi
+
+jq -nc --argjson pid "$PID" --argjson start "$(date +%s)" \
+       --arg mode "$MODE" --arg audio "$AUDIO" --arg file "$FILE" \
+       '{pid:$pid, start:$start, mode:$mode, audio:$audio, file:$file}' > "$STATE"
+tell_bar refresh
+
+# --- wait, then wrap up ------------------------------------------------------
+# `wait` returns when wf-recorder exits, whoever stopped it. A signal sent
+# to *this* script (uwsm stopping the unit, logout) is passed on as SIGINT
+# so the mp4 still gets finalised.
+trap 'kill -INT "$PID" 2>/dev/null' INT TERM HUP
+while kill -0 "$PID" 2>/dev/null; do
+  wait "$PID"
+done
+rm -f "$STATE"
+
+if [[ -s $FILE ]]; then
+  # Copy as a file URI, so pasting into a browser upload / file manager /
+  # chat attaches the video itself rather than the path as text.
+  printf 'file://%s\n' "$FILE" | wl-copy --type text/uri-list 2>/dev/null || true
+  tell_bar saved "$FILE"
+  notify -i video-x-generic "Recording saved" "$FILE"
+else
+  rm -f "$FILE"
+  tell_bar refresh
+  notify -u critical "Screen recording failed" "$(tail -n 3 "$LOG")"
+fi

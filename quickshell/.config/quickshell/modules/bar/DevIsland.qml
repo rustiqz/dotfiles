@@ -9,7 +9,7 @@ import qs.widgets
 
 // Centre island — the developer's glance surface. Two faces:
 //
-// At rest:  project · branch ●dirty ↑↓  |  agents  |  containers  |  CI
+// At rest:  [● REC 0:42]  project · branch ●dirty ↑↓  |  agents  |  containers  |  CI
 //   project/branch come from the focused terminal or editor (devstat
 //   focus); each indicator only appears when it has something to say, so
 //   a quiet machine is a quiet island.
@@ -85,6 +85,17 @@ Island {
         }
     }
 
+    // Screen recording finished (bin/bin/screenrec -> services/Rec.qml).
+    // Click opens the file; it's also already on the clipboard.
+    Connections {
+        target: Rec
+        function onSaved(file) {
+            root.show({ icon: Icons.video, color: Theme.ok, title: "Recording saved",
+                        detail: file.split("/").pop(), level: -1,
+                        action: () => Quickshell.execDetached(["xdg-open", file]) }, 6000)
+        }
+    }
+
     // --- OSD sources -------------------------------------------------------------
     // Volume: straight from PipeWire, so it shows whatever changed it (keys,
     // pavucontrol, a headset button). The tracker binds the sink so its
@@ -149,6 +160,49 @@ Island {
 
             readonly property var f: DevStat.focus
             readonly property var git: f && f.git ? f.git : null
+
+            // ● REC 0:42 while bin/bin/screenrec is recording — first, so
+            // it's the thing you see. A speaker/mic glyph says audio is
+            // being captured. Click stops (same as pressing the record key
+            // again); the "saved" flash follows.
+            Hover {
+                visible: Rec.active
+                spacing: 5
+                hpad: 7
+                activeColor: Theme.alpha(Theme.err, 0.18)
+                active: true
+                onClicked: Rec.stop()
+                Txt {
+                    id: recDot
+                    text: Icons.rec
+                    color: Theme.err
+                    font.pixelSize: Theme.iconSize
+                    SequentialAnimation on opacity {
+                        running: Rec.active
+                        loops: Animation.Infinite
+                        onRunningChanged: if (!running) recDot.opacity = 1
+                        NumberAnimation { to: 0.3; duration: 700; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
+                    }
+                }
+                Txt {
+                    text: "REC"
+                    color: Theme.err
+                    font.bold: true
+                    font.pixelSize: Theme.smallSize + 1
+                }
+                Txt {
+                    text: Rec.clock
+                    color: Theme.fg
+                    font.features: { "tnum": 1 }   // tabular digits: no jitter as it ticks
+                }
+                Txt {
+                    visible: Rec.audio !== "none"
+                    text: Rec.audio === "mic" ? Icons.mic : Icons.vol[2]
+                    color: Theme.subtle
+                    font.pixelSize: Theme.smallSize + 2
+                }
+            }
 
             // project · branch ●n ↑a↓b — or the focused window's class.
             // Click opens the dev popover (modules/popovers/DevPopover.qml).
