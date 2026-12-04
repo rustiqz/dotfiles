@@ -235,7 +235,7 @@ Scope {
                         icon: Quickshell.iconPath(entry && entry.icon ? entry.icon : cls.toLowerCase(), "application-x-executable"),
                         subtitle: `${entry ? entry.name : cls} · workspace ${w.workspace ? w.workspace.name : "?"}`,
                         desc: cls, types: entry ? Dex.typesFor(entry.categories) : [],
-                        run: () => Hyprland.dispatch(`focuswindow address:0x${String(w.address).replace(/^0x/, "")}`),
+                        run: () => Hypr.focusWindow(w.address),
                     }
                 })
         }

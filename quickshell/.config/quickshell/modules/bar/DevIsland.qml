@@ -40,7 +40,7 @@ Island {
                   || DevStat.sessions.find(x => x.status === "needs-input")
                   || DevStat.sessions[0]
         if (!s) return
-        if (s.window) Hyprland.dispatch(`focuswindow address:${s.window}`)
+        if (s.window) Hypr.focusWindow(s.window)
         if (s.tmux) Quickshell.execDetached(["tmux", "switch-client", "-t", s.tmux])
     }
 

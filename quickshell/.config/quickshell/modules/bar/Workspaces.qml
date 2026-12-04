@@ -77,8 +77,8 @@ Island {
             activeColor: Theme.alpha(Theme.accent, 0.22)
             hpad: occupied || focused ? 7 : 4
             spacing: 4
-            onClicked: Hyprland.dispatch(`workspace ${wsId}`)
-            onScrolled: (d) => Hyprland.dispatch(d > 0 ? "workspace e-1" : "workspace e+1")
+            onClicked: Hypr.workspace(wsId)
+            onScrolled: (d) => Hypr.workspace(d > 0 ? "e-1" : "e+1")
 
             // Number only on the focused chip — the slot position already
             // tells you which one the others are.

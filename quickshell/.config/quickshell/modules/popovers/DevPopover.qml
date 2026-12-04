@@ -114,7 +114,7 @@ Popover {
     }
     function open_(url) { Quickshell.execDetached(["xdg-open", url]); Pops.close() }
     function jump(s) {
-        if (s.window) Hyprland.dispatch(`focuswindow address:${s.window}`)
+        if (s.window) Hypr.focusWindow(s.window)
         if (s.tmux) Quickshell.execDetached(["tmux", "switch-client", "-t", s.tmux])
         Pops.close()
     }
